@@ -1,0 +1,26 @@
+Bambu Scan (S1 USB)    •    0.1.2-usb.1
+
+This unofficial Apple Silicon build changes the USB device-list lock in the
+Wine driver. It uses the MacPort v0.1.2 runtime. It is ad-hoc signed and has
+not been notarized by Apple.
+
+Save your work and quit any other copy of Bambu Scan. Drag Bambu Scan
+(S1 USB) into Applications. Open the app from Applications. On a new setup,
+download Bambu Scan for Windows from Bambu Lab and select the installer in
+the setup wizard. The Windows application is distributed separately.
+
+The two builds share settings, projects and the Wine prefix. Run one at a time.
+Launching the original MacPort build restores its USB driver. Launching this
+build restores the patched driver. Back up project folders before switching.
+
+Release and source
+https://github.com/rkalak/bambu-scan-macport/releases/tag/v0.1.2-usb.1
+https://github.com/rkalak/bambu-scan-macport/tree/v0.1.2-usb.1
+
+Original project and Windows application
+https://github.com/Zhujingxi/bambu-scan-macport/tree/v0.1.2
+https://bambulab.com/en/download/scan
+
+The MIT license is in LICENSE.txt. Wine and Mesa retain their own licenses.
+See Contents/Resources/wine/WINE_NOTICE.txt and the MESA_NOTICE.txt files
+in the mesa and mesa-kk directories inside the app.

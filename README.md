@@ -1,16 +1,23 @@
-# Bambu Scan (macport)
+# Bambu Scan (S1 USB) for Apple Silicon
+
+[**Download the S1 USB disk image**](https://github.com/rkalak/bambu-scan-macport/releases/download/v0.1.2-usb.1/BambuScan-S1-USB-0.1.2-usb.1-arm64.dmg) · [Release notes and SHA-256](https://github.com/rkalak/bambu-scan-macport/releases/tag/v0.1.2-usb.1) · [Original project](https://github.com/Zhujingxi/bambu-scan-macport/tree/v0.1.2)
+
+This fork of MacPort v0.1.2 addresses a wired S1 freeze. A contended Wine 11 mutex could stop the USB worker while macOS still showed the scanner as connected. The replacement uses an exclusive SRW lock. The change is confined to the wrapper's Wine USB driver and leaves scanner firmware alone.
+
+On one test Mac, the old lock timed out and the replacement completed 20 consecutive runs of 8,000 operations each. Two runs of 2,000 cached hub queries passed. USB traffic continued for ten minutes through preview, recording attempts and pauses. These tests establish connection progress. They do not establish reconstruction quality, long-session stability or compatibility with every scanner and Mac. See [USB checks](docs/HARDWARE_TEST_CHECKLIST.md#usb-lock-and-live-session-checks) for the tests.
+
 
 Run Bambu Lab's Windows **Bambu Scan** 3D scanner software on Apple Silicon Macs. The wrapper uses Wine to run the user-installed Windows app and bridges CUDA compute, USB, and Wi-Fi to macOS.
 
 > [!WARNING]
 > **This is an unofficial community project. It is not affiliated with, endorsed by or supported by Bambu Lab.**
-> Don't report problems with this port to Bambu Lab support. Open an [issue here](https://github.com/Zhujingxi/bambu-scan-macport/issues) instead.
+> The disk image is ad-hoc signed and has not been notarized by Apple. The original build and this fork share the same local projects, settings and Wine environment. Save your work and quit one before opening the other. Launching either copy reinstalls its own driver.
 
 The wrapper's source and distribution contain the macOS launcher and compatibility code. On first launch, download the official Windows installer from Bambu Lab and select it in the setup window. The wrapper imports it into your local Wine prefix under `~/Library/Application Support/BambuScan/`.
 
-## What works
+## Upstream compatibility
 
-Tested with Bambu Scan `01.00.00.50` on Apple Silicon running macOS 26.6.2.
+The original MacPort project reports the following results for Bambu Scan `01.00.00.50` on Apple Silicon running macOS 26.6.2. The USB tests above cover this fork.
 
 | Feature | Status |
 | --- | --- |
@@ -32,12 +39,9 @@ Tested with Bambu Scan `01.00.00.50` on Apple Silicon running macOS 26.6.2.
 
 ## Install
 
-1. Download the arm64 `.dmg` from [GitHub Releases](https://github.com/Zhujingxi/bambu-scan-macport/releases), or [build the disk image from source](#build-from-source). Open the disk image and drag **Bambu Scan (macport).app** into `/Applications`.
-2. Because the app is not notarized, clear the quarantine flag once:
-   ```bash
-   xattr -dr com.apple.quarantine "/Applications/Bambu Scan (macport).app"
-   ```
-3. Open **Bambu Scan (macport)**. Use the setup wizard's link to download the official Windows installer (tested with `Bambu_Scan_01.00.00.50_public_win64.exe`) in your browser, then click **Choose Local Installer (.exe)...** to import it. The setup picker skips SHA-256 pinning so newer Windows releases can also be imported directly. If you already have the installer on disk, you can also [import it from the command line](#import-an-installer-from-the-command-line).
+1. Download the arm64 disk image and its matching `.sha256` file from [this fork's release](https://github.com/rkalak/bambu-scan-macport/releases/tag/v0.1.2-usb.1). From the download directory, run `shasum -a 256 -c BambuScan-S1-USB-0.1.2-usb.1-arm64.dmg.sha256` and check for `OK`.
+2. Open the image and drag **Bambu Scan (S1 USB).app** to Applications. Some menu labels still display the upstream MacPort name. Review [Apple's guidance on opening downloaded apps](https://support.apple.com/en-us/102445) if macOS displays a warning.
+3. Open **Bambu Scan (S1 USB)**. For a fresh setup, download the [official Windows installer](https://bambulab.com/en/download/scan) and use **Choose Local Installer (.exe)...**. The tested version is `01.00.00.50`. The [command-line importer](#import-an-installer-from-the-command-line) verifies its pinned checksum.
 4. Wait for initial CUDA shader precompilation. With an empty cache, the first launch takes several minutes (about **6 minutes** on an Apple M5 Max, including just over **5 minutes** for 46 shader modules); `~/Library/Application Support/BambuScan/Logs/prewarm.log` can go several minutes between updates. Later launches reuse the cache.
 5. Allow **Location** and **Local Network** access when macOS asks (for Wi-Fi), then connect to the scanner over USB or Wi-Fi.
 
@@ -47,12 +51,12 @@ Exports saved to `D:\` appear in `~/Library/Application Support/BambuScan/Shared
 
 ## Usage
 
-Normally you just open **Bambu Scan (macport)** from `/Applications`. Once `Bambu Scan.exe` launches, the wrapper runs as a menu bar accessory so there is no duplicate Dock icon. The menu bar icon opens the exports folder, logs folder, Wi-Fi Location status, shader cache reset, and app data reset.
+Normally you just open **Bambu Scan (S1 USB)** from `/Applications`. Once `Bambu Scan.exe` launches, the wrapper runs as a menu bar accessory so there is no duplicate Dock icon. The menu bar icon opens the exports folder, logs folder, Wi-Fi Location status, shader cache reset, and app data reset.
 
 ### Check that everything works
 
 ```bash
-"/Applications/Bambu Scan (macport).app/Contents/MacOS/BambuScanLauncher" --headless-smoke
+"/Applications/Bambu Scan (S1 USB).app/Contents/MacOS/BambuScanLauncher" --headless-smoke
 ```
 
 ### Import an installer from the command line
@@ -60,26 +64,13 @@ Normally you just open **Bambu Scan (macport)** from `/Applications`. Once `Bamb
 Verifies the tested `01.00.00.50` SHA-256 by default (add `--no-verify` to import a different version):
 
 ```bash
-"/Applications/Bambu Scan (macport).app/Contents/MacOS/BambuScanLauncher" \
+"/Applications/Bambu Scan (S1 USB).app/Contents/MacOS/BambuScanLauncher" \
   --import-installer ~/Downloads/Bambu_Scan_01.00.00.50_public_win64.exe
 ```
 
-### Reset and import again
+### Switching builds or uninstalling
 
-Deletes `~/Library/Application Support/BambuScan/` so the setup wizard runs again on next launch. Back up your project directories and exports first.
-
-```bash
-"/Applications/Bambu Scan (macport).app/Contents/MacOS/BambuScanLauncher" --reset-app-data
-```
-
-### Uninstall
-
-Back up your project directories and exports, then remove the app and its data.
-
-```bash
-"/Applications/Bambu Scan (macport).app/Contents/MacOS/BambuScanLauncher" --reset-app-data
-rm -rf "/Applications/Bambu Scan (macport).app" ~/Library/Caches/io.github.bambus1.macport
-```
+Save and back up all project folders and exports first. Close the running app, then open the other build to switch USB drivers. To uninstall just this fork, move **Bambu Scan (S1 USB).app** to the Trash. Leave `~/Library/Application Support/BambuScan/` in place to retain projects and settings. The reset command erases the shared data for both builds.
 
 ## Common problems
 
@@ -87,16 +78,30 @@ Run `--headless-smoke` first. Logs are in `~/Library/Application Support/BambuSc
 
 | Problem | Fix |
 | --- | --- |
-| macOS says **Bambu Scan** is damaged or can't be opened | Run `xattr -dr com.apple.quarantine "/Applications/Bambu Scan (macport).app"`. |
+| macOS cannot open the app | Verify the download checksum and review [Apple’s guidance](https://support.apple.com/en-us/102445). |
 | Rosetta 2 is missing | Click **Install Rosetta 2...** in the setup window, or run `softwareupdate --install-rosetta --agree-to-license`. |
 | Menu bar shows **Preparing CUDA shaders…** | The wrapper precompiles shaders in parallel (bounded by available memory) before opening the scan UI. An empty cache can take several minutes to build. Later launches reuse cached `.msl` source, `.ptxmeta-v1` metadata, and Metal `.binarchive` files. Follow `Logs/prewarm.log` for progress. |
 | Scanner is not detected over USB | Only one process can claim the S1 USB device at a time: quit other USB tools first, then check with `tests/usb_harness` (see [docs/HARDWARE_TEST_CHECKLIST.md](docs/HARDWARE_TEST_CHECKLIST.md)). |
-| Wi-Fi scan shows no networks or blank SSIDs | Enable **Location Services** for **Bambu Scan (macport)** in **System Settings → Privacy & Security → Location Services**. |
+| Wi-Fi scan shows no networks or blank SSIDs | Enable **Location Services** for **Bambu Scan (S1 USB)** in **System Settings → Privacy & Security → Location Services**. |
 | Internet drops while connected to the scanner | Expected: Wi-Fi is joined to the scanner's hotspot. Use wired Ethernet if you need both. |
 | Shader errors after a macOS update | Click **Clear Metal Shader Cache** in the menu bar and relaunch. |
-| 3D view draws wrongly or crashes on the GPU | Start with CPU rendering: `open --env BAMBUSCAN_GL=llvmpipe "/Applications/Bambu Scan (macport).app"`. |
+| 3D view draws wrongly or crashes on the GPU | Start with CPU rendering: `open --env BAMBUSCAN_GL=llvmpipe "/Applications/Bambu Scan (S1 USB).app"`. |
+
+## Package the S1 USB release
+
+On macOS with Command Line Tools, Python 3 and MinGW-w64 installed, run the following from the repository root.
+
+```bash
+./scripts/package_s1_usb.sh
+```
+
+The script verifies the original v0.1.2 disk image against a pinned SHA-256, builds the USB driver, stages a fresh copy of the runtime, signs it locally, and audits the mounted image. The resulting DMG and checksum are in `dist/`. You can pass the path to an existing original v0.1.2 DMG as the first argument. The package does not read your installed app, vendor installer, Wine environment, personal settings or scans.
+
+To check the live connection while the app runs, use `python3 tools/s1_health.py --duration 60 --interval 2`. The monitor reads USB counters and status messages locally. Incoming commands can pause during preview. Check the frame rate and the number of recorded points separately.
 
 ## Build from source
+
+The full upstream build below retains the original bundle name. It compiles the USB driver from this checkout.
 
 A full DMG build requires an Apple Silicon Mac with Xcode Command Line Tools and a **macOS 26 or newer SDK** for the Metal 4 APIs used by [`wine-dlls/mesa-kk`](wine-dlls/mesa-kk/Makefile). The build includes KosmicKrisp even if you plan to use the Mesa `llvmpipe` CPU fallback at runtime. You also need [Rust](https://rustup.rs/), `mingw-w64` (`brew install mingw-w64`), `python3`, and Wine Stable at `/Applications/Wine Stable.app`. To use Wine from another location, set `BAMBUSCAN_WINE_SRC` to the Wine runtime directory. The GPU OpenGL build also needs [`uv`](https://docs.astral.sh/uv/), `bison` 3, and Mesa's build-time dependencies (`brew install bison llvm spirv-llvm-translator libclc spirv-tools pkgconf`).
 
@@ -116,7 +121,7 @@ cargo test
 python3 tests/launcher_test.py "./dist/Bambu Scan (macport).app/Contents/MacOS/BambuScanLauncher"
 ```
 
-The DMG audit (`verify_clean_dist.sh`), `--headless-smoke`, launcher regression suite (`tests/launcher_test.py`), and USB probe have been verified on an Apple M5 Max running macOS 26.6.2 with Wine 11.0. Pushing a Git tag builds, audits, and publishes the arm64 `.dmg` to GitHub Releases via [`.github/workflows/build-installer.yml`](.github/workflows/build-installer.yml).
+The DMG audit (`verify_clean_dist.sh`), `--headless-smoke`, launcher regression suite (`tests/launcher_test.py`), and USB probe have been verified on an Apple M5 Max running macOS 26.6.2 with Wine 11.0. Tags other than the `v*-usb.*` series trigger the upstream workflow to build, audit and publish the arm64 `.dmg` to GitHub Releases via [`.github/workflows/build-installer.yml`](.github/workflows/build-installer.yml).
 
 ## What this repo does
 

@@ -2,7 +2,8 @@ name: Build installer
 
 on:
   push:
-    tags: ['**']
+    # S1 USB releases use the separately verified v0.1.2 runtime and package_s1_usb.sh.
+    tags: ['**', '!v*-usb.*']
 
 permissions:
   contents: read

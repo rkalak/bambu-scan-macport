@@ -2,13 +2,19 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-APP_DIR="$ROOT/dist/Bambu Scan (macport).app"
+APP_NAME="Bambu Scan (macport).app"
+APP_DIR="$ROOT/dist/$APP_NAME"
 DMG_PATH="$ROOT/dist/BambuScan-0.1.2-arm64.dmg"
 REPO_ONLY=0
 ALLOW_PARTIAL="${ALLOW_PARTIAL:-0}"
 
 if [[ "${1:-}" == "--repo-only" ]]; then
   REPO_ONLY=1
+elif [[ "${1:-}" == "--s1-usb" ]]; then
+  APP_NAME="Bambu Scan (S1 USB).app"
+  APP_DIR="${BAMBUSCAN_USB_STAGE:?missing USB release staging directory}/$APP_NAME"
+  DMG_PATH="$ROOT/dist/BambuScan-S1-USB-0.1.2-usb.1-arm64.dmg"
+  ALLOW_PARTIAL=0
 fi
 
 fail() {
@@ -125,11 +131,11 @@ CHECKSUMS
   echo "    OK: $label passed clean-bundle, arm64 arch, and codesign checks"
 }
 
-echo "==> [2/3] Auditing dist/Bambu Scan (macport).app"
+echo "==> [2/3] Auditing $APP_NAME"
 if [[ -d "$APP_DIR" ]]; then
-  audit_app_bundle "$APP_DIR" "dist/Bambu Scan (macport).app"
+  audit_app_bundle "$APP_DIR" "$APP_NAME"
 else
-  fail "dist/Bambu Scan (macport).app not found (run scripts/build_dmg.sh first)"
+  fail "Missing bundle at $APP_DIR"
 fi
 
 echo "==> [3/3] Auditing mounted DMG ($DMG_PATH)"
@@ -145,8 +151,14 @@ cleanup() {
 trap cleanup EXIT
 
 hdiutil attach "$DMG_PATH" -nobrowse -readonly -mountpoint "$MNT_DIR" -quiet
-[[ -d "$MNT_DIR/Bambu Scan (macport).app" ]] || fail "Mounted DMG missing Bambu Scan (macport).app"
+[[ -d "$MNT_DIR/$APP_NAME" ]] || fail "Mounted DMG missing $APP_NAME"
 [[ -L "$MNT_DIR/Applications" ]] || fail "Mounted DMG missing /Applications symlink"
-audit_app_bundle "$MNT_DIR/Bambu Scan (macport).app" "mounted DMG Bambu Scan (macport).app"
+audit_app_bundle "$MNT_DIR/$APP_NAME" "mounted DMG $APP_NAME"
+if [[ "${1:-}" == "--s1-usb" ]]; then
+  cmp "$ROOT/LICENSE" "$MNT_DIR/LICENSE.txt"
+  cmp "$ROOT/packaging/S1-USB.txt" "$MNT_DIR/Read Me.txt"
+  cmp "$ROOT/wine-dlls/wineusb/build/x86_64-windows/wineusb.sys" \
+      "$MNT_DIR/$APP_NAME/Contents/Resources/wine/lib/wine/x86_64-windows/wineusb.sys"
+fi
 
 echo "AUDIT PASSED: checked repository paths, app bundle, and disk image."
