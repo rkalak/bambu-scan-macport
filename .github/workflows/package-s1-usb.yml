@@ -1,0 +1,67 @@
+name: Package S1 USB
+
+on:
+  workflow_dispatch:
+    inputs:
+      draft_id:
+        description: "Optional numeric ID of an existing draft release to receive the verified build"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Compile driver and test harnesses
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+        run: |
+          brew list --versions mingw-w64 || brew install mingw-w64
+          make -C tests/usb_harness build/pdo_lock_test.exe build/hub_poll_test.exe
+          python3 -B tests/test_s1_health.py
+      - name: Build and audit the installer
+        run: ./scripts/package_s1_usb.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: s1-usb-disk-image
+          path: |
+            dist/BambuScan-S1-USB-*-arm64.dmg
+            dist/BambuScan-S1-USB-*-arm64.dmg.sha256
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+
+  stage:
+    needs: package
+    if: ${{ github.ref == 'refs/heads/main' && inputs.draft_id != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: s1-usb-disk-image
+          path: dist
+      - name: Check the disk image and stage it for manual release
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRAFT_ID: ${{ inputs.draft_id }}
+        run: |
+          set -euo pipefail
+          [[ "$DRAFT_ID" =~ ^[0-9]+$ ]]
+          tag='v0.1.2-usb.1'
+          dmg='BambuScan-S1-USB-0.1.2-usb.1-arm64.dmg'
+          shasum -a 256 -c "$dmg.sha256"
+          gh api "repos/$GITHUB_REPOSITORY/releases/$DRAFT_ID" |
+            jq -e --arg tag "$tag" --arg sha "$GITHUB_SHA" \
+              '.draft == true and .tag_name == $tag and .target_commitish == $sha'
+          gh release upload "$tag" --repo "$GITHUB_REPOSITORY" "$dmg" "$dmg.sha256" --clobber

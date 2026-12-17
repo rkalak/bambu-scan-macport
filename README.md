@@ -97,6 +97,8 @@ On macOS with Command Line Tools, Python 3 and MinGW-w64 installed, run the foll
 
 The script verifies the original v0.1.2 disk image against a pinned SHA-256, builds the USB driver, stages a fresh copy of the runtime, signs it locally, and audits the mounted image. The resulting DMG and checksum are in `dist/`. You can pass the path to an existing original v0.1.2 DMG as the first argument. The package does not read your installed app, vendor installer, Wine environment, personal settings or scans.
 
+The [Package S1 USB workflow](.github/workflows/package-s1-usb.yml) can run the same build on a hosted Mac. Leave the draft ID empty for a test build. To stage a release, use a matching GitHub draft that targets the exact main-branch commit being built. The workflow replaces the draft’s matching assets and leaves publication to a maintainer.
+
 To check the live connection while the app runs, use `python3 tools/s1_health.py --duration 60 --interval 2`. The monitor reads USB counters and status messages locally. Incoming commands can pause during preview. Check the frame rate and the number of recorded points separately.
 
 ## Build from source
