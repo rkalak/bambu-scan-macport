@@ -1,4 +1,5 @@
 CC_PE := x86_64-w64-mingw32-gcc
+DDK_INC := $(shell $(CC_PE) -print-sysroot)/x86_64-w64-mingw32/include/ddk
 
 # Same libusb release (1.0.30, nano 12037) that scan_device.dll / sss_io.dll link statically.
 LIBUSB_VER    := 1.0.30
@@ -12,6 +13,14 @@ LIBUSB_SRC := core.c descriptor.c hotplug.c io.c strerror.c sync.c \
 .PHONY: all clean
 
 all: build/usb_probe.exe
+
+build/hub_poll_test.exe: hub_poll_test.c
+	mkdir -p build
+	$(CC_PE) -O2 -std=gnu11 -Wall -Wextra -Werror $< -o $@
+
+build/pdo_lock_test.exe: pdo_lock_test.c ../../wine-dlls/wineusb/pdo_lock.h
+	mkdir -p build
+	$(CC_PE) -O2 -std=gnu11 -Wall -Wextra -Werror -I$(DDK_INC) $< -lntoskrnl -lntdll -o $@
 
 $(LIBUSB_DIR)/core.c:
 	mkdir -p build

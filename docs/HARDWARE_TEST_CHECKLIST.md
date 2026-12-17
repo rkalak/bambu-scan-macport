@@ -296,6 +296,58 @@ WINEPREFIX="$HOME/Library/Application Support/BambuScan/WinePrefix" LIBUSB_DEBUG
 
 While the app runs, `ioreg -p IOService -l -w0 -r -n "Bambu Lab S1"` shows `winedevice.exe` user clients on each interface; their `IOMemoryDescriptor` counters grow with traffic. Only one process can own the device: quit other USB tools first.
 
+#### USB lock and live session checks
+
+The Wine 11 [mutex release path](https://github.com/wine-mirror/wine/blob/wine-11.0/dlls/ntoskrnl.exe/sync.c#L411-L427) can leave a contended mutex owned after `KeReleaseMutex`. The event thread polls the device list and completes transfers for every endpoint. Blocking that thread or a competing hub query can prevent communication even while macOS still shows a 5 Gb/s link. The device list now uses an exclusive NTDLL SRW lock. It must never be acquired recursively.
+
+From a checkout matching your installed MacPort build, build the Windows component and the two small tests with MinGW-w64. The Unix driver ABI is unchanged.
+
+```bash
+make -C wine-dlls/wineusb build/x86_64-windows/wineusb.sys
+make -C tests/usb_harness build/pdo_lock_test.exe build/hub_poll_test.exe
+python3 -B tests/test_s1_health.py
+```
+
+For the isolated test, set `app` to the absolute path to the MacPort bundle. No scanner is needed. The optional legacy comparison intentionally exits with status 1 if it reproduces the missed wakeup. Check for a timeout in the output, since other errors also return a nonzero status.
+
+```bash
+app="/Applications/Bambu Scan (macport).app"
+wine="$app/Contents/Resources/wine/bin/wine"
+(
+  export WINEPREFIX="$PWD/build/usb-lock-prefix" WINEARCH=win64 WINEDEBUG=-all
+  export WINEDLLOVERRIDES='winemenubuilder.exe=d;mscoree=d;mshtml=d'
+  mkdir -p "$WINEPREFIX"
+  "$wine" ./tests/usb_harness/build/pdo_lock_test.exe --legacy
+  "$wine" ./tests/usb_harness/build/pdo_lock_test.exe
+)
+```
+
+The fixed test requires all four workers to finish 8,000 total entries with zero overlaps. For a local build based on the same version of MacPort, put the rebuilt driver in a separate copy of the bundle and re-sign that copy. The launcher synchronizes the bundled driver into its Windows environment at startup. Fully close one build before opening the other. Starting the original again restores its driver.
+
+```bash
+(
+  set -e
+  dest="$HOME/Applications/Bambu Scan (S1 USB).app"
+  test ! -e "$dest"
+  ditto "$app" "$dest"
+  cp wine-dlls/wineusb/build/x86_64-windows/wineusb.sys \
+    "$dest/Contents/Resources/wine/lib/wine/x86_64-windows/wineusb.sys"
+  codesign --force --sign - --preserve-metadata=identifier,entitlements,flags --timestamp=none "$dest"
+  codesign --verify --strict "$dest"
+)
+```
+
+With only the patched app running and an S1 connected, run the following checks. The hub test only reads the virtual hub's cached port information. It never opens or reconfigures the scanner. Two workers make 2,000 total status queries with a 30-second deadline.
+
+```bash
+app="$HOME/Applications/Bambu Scan (S1 USB).app"
+WINEPREFIX="$HOME/Library/Application Support/BambuScan/WinePrefix" WINEDEBUG=-all \
+  "$app/Contents/Resources/wine/bin/wine" ./tests/usb_harness/build/hub_poll_test.exe
+python3 -B tools/s1_health.py --duration 600 --interval 2
+```
+
+Watch the USB counters and UI watchdog separately. Incoming RPCs may pause on the preset page and during capture. The monitor also shows recent frame rate, frame total, points, markers and distance from outgoing scan status reports when available. A live preview can have zero recorded points. Verify moving preview frames, record and save a short project, reopen it, and confirm it contains points. After saving and stopping capture, also test unplugging and reconnecting the device. The monitor never restarts the app or sends scanner commands.
+
 ### 6.2 Hardware-Day Wi-Fi 6 Bring-Up Sequence
 
 1. **Pre-check**: Confirm `Bambu Scan (macport).app` launches cleanly, **Wi-Fi Location: Authorized** is active in the menu bar, `Cache/Metal/` has pre-warmed `.binarchive` files, and `en0` (Ethernet) does not conflict with the scanner AP subnet on `en1`.
