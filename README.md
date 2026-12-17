@@ -1,8 +1,12 @@
 # Bambu Scan (S1 USB) for Apple Silicon
 
-[**Download the S1 USB disk image**](https://github.com/rkalak/bambu-scan-macport/releases/download/v0.1.2-usb.1/BambuScan-S1-USB-0.1.2-usb.1-arm64.dmg) · [Release notes and SHA-256](https://github.com/rkalak/bambu-scan-macport/releases/tag/v0.1.2-usb.1) · [Original project](https://github.com/Zhujingxi/bambu-scan-macport/tree/v0.1.2)
+[**Download the S1 USB disk image**](https://github.com/rkalak/bambu-scan-macport/releases/download/v0.1.2-usb.2/BambuScan-S1-USB-0.1.2-usb.2-arm64.dmg) · [Release notes and SHA-256](https://github.com/rkalak/bambu-scan-macport/releases/tag/v0.1.2-usb.2) · [Original project](https://github.com/Zhujingxi/bambu-scan-macport/tree/v0.1.2)
 
-This fork of MacPort v0.1.2 addresses a wired S1 freeze. A contended Wine 11 mutex could stop the USB worker while macOS still showed the scanner as connected. The replacement uses an exclusive SRW lock. The change is confined to the wrapper's Wine USB driver and leaves scanner firmware alone.
+This fork of MacPort v0.1.2 addresses a wired S1 freeze. A contended Wine 11 mutex could stop the USB worker while macOS still showed the scanner as connected. The replacement uses an exclusive SRW lock. The wrapper leaves scanner firmware alone.
+
+**MacBook zoom.** Use two fingers to scroll over the point cloud. The [Wine 11.0 driver patch](native/s1-zoom/README.md) groups small continuous scroll events, ignores inertia and caps a single stroke at four steps per direction. Lift and scroll again for more range. If the view is empty with a nonzero point count, click **Best view**, the cube inside four corners just above the lower-left orientation cube. Check visibility in the object list. An empty capture with zero points needs a new scan.
+
+The filter uses the window title and canvas layout of Bambu Scan 01.00.00.50. It leaves discrete mouse wheels alone. For the original gesture behavior, quit and launch with `open --env BAMBUSCAN_DISABLE_TRACKPAD_ZOOM=1 "/Applications/Bambu Scan (S1 USB).app"`.
 
 On one test Mac, the old lock timed out and the replacement completed 20 consecutive runs of 8,000 operations each. Two runs of 2,000 cached hub queries passed. USB traffic continued for ten minutes through preview, recording attempts and pauses. These tests establish connection progress. They do not establish reconstruction quality, long-session stability or compatibility with every scanner and Mac. See [USB checks](docs/HARDWARE_TEST_CHECKLIST.md#usb-lock-and-live-session-checks) for the tests.
 
@@ -39,7 +43,7 @@ The original MacPort project reports the following results for Bambu Scan `01.00
 
 ## Install
 
-1. Download the arm64 disk image and its matching `.sha256` file from [this fork's release](https://github.com/rkalak/bambu-scan-macport/releases/tag/v0.1.2-usb.1). From the download directory, run `shasum -a 256 -c BambuScan-S1-USB-0.1.2-usb.1-arm64.dmg.sha256` and check for `OK`.
+1. Download the arm64 disk image and its matching `.sha256` file from [this fork's release](https://github.com/rkalak/bambu-scan-macport/releases/tag/v0.1.2-usb.2). From the download directory, run `shasum -a 256 -c BambuScan-S1-USB-0.1.2-usb.2-arm64.dmg.sha256` and check for `OK`.
 2. Open the image and drag **Bambu Scan (S1 USB).app** to Applications. Some menu labels still display the upstream MacPort name. Review [Apple's guidance on opening downloaded apps](https://support.apple.com/en-us/102445) if macOS displays a warning.
 3. Open **Bambu Scan (S1 USB)**. For a fresh setup, download the [official Windows installer](https://bambulab.com/en/download/scan) and use **Choose Local Installer (.exe)...**. The tested version is `01.00.00.50`. The [command-line importer](#import-an-installer-from-the-command-line) verifies its pinned checksum.
 4. Wait for initial CUDA shader precompilation. With an empty cache, the first launch takes several minutes (about **6 minutes** on an Apple M5 Max, including just over **5 minutes** for 46 shader modules); `~/Library/Application Support/BambuScan/Logs/prewarm.log` can go several minutes between updates. Later launches reuse the cache.
@@ -87,6 +91,14 @@ Run `--headless-smoke` first. Logs are in `~/Library/Application Support/BambuSc
 | Shader errors after a macOS update | Click **Clear Metal Shader Cache** in the menu bar and relaunch. |
 | 3D view draws wrongly or crashes on the GPU | Start with CPU rendering: `open --env BAMBUSCAN_GL=llvmpipe "/Applications/Bambu Scan (S1 USB).app"`. |
 
+## Recover a color point cloud
+
+If the app cannot reopen a saved project, work from a backup of the complete project folder. The optional [Python tool](tools/extract_s1.py) reads a completed color infrared `.epj` from Bambu Scan 01.00.00.50 and writes one binary PLY with coordinates, normals and RGB. It supports the uncompressed layout tested here. It leaves the source unchanged, refuses to overwrite output and keeps each scan in its own coordinate system. Use the app to align and merge. Run from the repository checkout with Python 3.
+
+```bash
+python3 tools/extract_s1.py path/to/scan.epj output.ply
+```
+
 ## Package the S1 USB release
 
 On macOS with Command Line Tools, Python 3 and MinGW-w64 installed, run the following from the repository root.
@@ -95,7 +107,7 @@ On macOS with Command Line Tools, Python 3 and MinGW-w64 installed, run the foll
 ./scripts/package_s1_usb.sh
 ```
 
-The script verifies the original v0.1.2 disk image against a pinned SHA-256, builds the USB driver, stages a fresh copy of the runtime, signs it locally, and audits the mounted image. The resulting DMG and checksum are in `dist/`. You can pass the path to an existing original v0.1.2 DMG as the first argument. The package does not read your installed app, vendor installer, Wine environment, personal settings or scans.
+The script verifies the original v0.1.2 disk image against a pinned SHA-256, verifies Wine 11.0 against a pinned SHA-512, builds the USB and window drivers, stages a fresh copy of the runtime, signs it locally, and audits the mounted image. The resulting DMG and checksum are in `dist/`. You can pass the path to an existing original v0.1.2 DMG as the first argument. The package does not read your installed app, vendor installer, Wine environment, personal settings or scans.
 
 The [Package S1 USB workflow](.github/workflows/package-s1-usb.yml) can run the same build on a hosted Mac. Leave the draft ID empty for a test build. To stage a release, use a matching GitHub draft that targets the exact main-branch commit being built. The workflow replaces the draft’s matching assets and leaves publication to a maintainer.
 
@@ -103,7 +115,7 @@ To check the live connection while the app runs, use `python3 tools/s1_health.py
 
 ## Build from source
 
-The full upstream build below retains the original bundle name. It compiles the USB driver from this checkout.
+The full upstream build below retains the original bundle name and compiles the USB driver from this checkout. Use the S1 package script above for the MacBook zoom fix.
 
 A full DMG build requires an Apple Silicon Mac with Xcode Command Line Tools and a **macOS 26 or newer SDK** for the Metal 4 APIs used by [`wine-dlls/mesa-kk`](wine-dlls/mesa-kk/Makefile). The build includes KosmicKrisp even if you plan to use the Mesa `llvmpipe` CPU fallback at runtime. You also need [Rust](https://rustup.rs/), `mingw-w64` (`brew install mingw-w64`), `python3`, and Wine Stable at `/Applications/Wine Stable.app`. To use Wine from another location, set `BAMBUSCAN_WINE_SRC` to the Wine runtime directory. The GPU OpenGL build also needs [`uv`](https://docs.astral.sh/uv/), `bison` 3, and Mesa's build-time dependencies (`brew install bison llvm spirv-llvm-translator libclc spirv-tools pkgconf`).
 

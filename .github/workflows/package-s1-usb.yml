@@ -1,4 +1,4 @@
-name: Package S1 USB
+name: Package S1 USB and trackpad fixes
 
 on:
   workflow_dispatch:
@@ -11,29 +11,39 @@ on:
 permissions:
   contents: read
 
+env:
+  S1_VERSION: '0.1.2-usb.2'
+
 jobs:
   package:
     runs-on: macos-26
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Compile driver and test harnesses
+      - name: Check MinGW and run USB and trackpad checks
         env:
           HOMEBREW_NO_AUTO_UPDATE: '1'
         run: |
           brew list --versions mingw-w64 || brew install mingw-w64
+          mingw_bin="$(brew --prefix mingw-w64)/bin"
+          export PATH="$mingw_bin:$PATH"
+          echo "$mingw_bin" >> "$GITHUB_PATH"
+          command -v x86_64-w64-mingw32-widl
           make -C tests/usb_harness build/pdo_lock_test.exe build/hub_poll_test.exe
           python3 -B tests/test_s1_health.py
+          mkdir -p build
+          clang -std=c11 -Wall -Wextra -Werror tests/s1_zoom_test.c -o build/s1_zoom_test
+          ./build/s1_zoom_test
       - name: Build and audit the installer
         run: ./scripts/package_s1_usb.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: s1-usb-disk-image
           path: |
-            dist/BambuScan-S1-USB-*-arm64.dmg
-            dist/BambuScan-S1-USB-*-arm64.dmg.sha256
+            dist/BambuScan-S1-USB-${{ env.S1_VERSION }}-arm64.dmg
+            dist/BambuScan-S1-USB-${{ env.S1_VERSION }}-arm64.dmg.sha256
           compression-level: 0
           if-no-files-found: error
           retention-days: 7
@@ -58,8 +68,8 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$DRAFT_ID" =~ ^[0-9]+$ ]]
-          tag='v0.1.2-usb.1'
-          dmg='BambuScan-S1-USB-0.1.2-usb.1-arm64.dmg'
+          tag="v$S1_VERSION"
+          dmg="BambuScan-S1-USB-$S1_VERSION-arm64.dmg"
           shasum -a 256 -c "$dmg.sha256"
           gh api "repos/$GITHUB_REPOSITORY/releases/$DRAFT_ID" |
             jq -e --arg tag "$tag" --arg sha "$GITHUB_SHA" \

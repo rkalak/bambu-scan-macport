@@ -1,0 +1,66 @@
+--- a/dlls/winemac.drv/cocoa_app.m
++++ b/dlls/winemac.drv/cocoa_app.m
+@@ -22,6 +22,7 @@
+ #import "cocoa_cursorclipping.h"
+ #import "cocoa_event.h"
+ #import "cocoa_window.h"
++#include "native/s1-zoom/s1_zoom.h"
+ 
+ #pragma GCC diagnostic ignored "-Wdeclaration-after-statement"
+ 
+@@ -1653,7 +1654,40 @@
+                 macdrv_event* event;
+                 double x, y;
+                 BOOL continuous = FALSE;
++                int s1_step = 0;
++
++                /* Only this bundled driver's Bambu Scan canvas consumes a
++                 * full zoom step on every nonzero trackpad event. Leave real
++                 * wheels, menus, side lists and non-Bambu windows alone. */
++                if (CGEventGetIntegerValueField(cgevent, kCGScrollWheelEventIsContinuous) &&
++                    !mouseCaptureWindow && [[window title] isEqualToString:@"Bambu Scan"] &&
++                    !getenv("BAMBUSCAN_DISABLE_TRACKPAD_ZOOM"))
++                {
++                    NSRect canvas = [window contentRectForFrameRect:[window frame]];
++                    NSPoint point = [self flippedMouseLocation:NSPointFromCGPoint(pt)];
++                    static struct s1_scroll scroll;
++                    static NSInteger last_window;
+ 
++                    if (last_window != [window windowNumber])
++                    {
++                        scroll = (struct s1_scroll){0};
++                        last_window = [window windowNumber];
++                    }
++                    if (s1_viewport(NSWidth(canvas), NSHeight(canvas),
++                                    point.x - NSMinX(canvas), NSMaxY(canvas) - point.y))
++                    {
++                        NSEventPhase phase = [theEvent phase];
++                        s1_step = s1_zoom_step(&scroll, [theEvent timestamp],
++                            CGEventGetDoubleValueField(cgevent, kCGScrollWheelEventPointDeltaAxis2),
++                            CGEventGetDoubleValueField(cgevent, kCGScrollWheelEventPointDeltaAxis1),
++                            phase & NSEventPhaseBegan,
++                            phase & (NSEventPhaseCancelled | NSEventPhaseEnded),
++                            [theEvent momentumPhase] != NSEventPhaseNone);
++                        if (!s1_step) return;
++                    }
++                    else scroll = (struct s1_scroll){0};
++                }
++
+                 pt = cgpoint_win_from_mac(pt);
+ 
+                 event = macdrv_create_event(MOUSE_SCROLL, window);
+@@ -1699,8 +1733,13 @@
+                 x *= 6;
+                 y *= 6;
+ 
+-                if (use_precise_scrolling)
++                if (s1_step)
+                 {
++                    event->mouse_scroll.x_scroll = 0;
++                    event->mouse_scroll.y_scroll = s1_step * 120;
++                }
++                else if (use_precise_scrolling)
++                {
+                     event->mouse_scroll.x_scroll = x;
+                     event->mouse_scroll.y_scroll = y;
+ 

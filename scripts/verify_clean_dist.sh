@@ -13,7 +13,7 @@ if [[ "${1:-}" == "--repo-only" ]]; then
 elif [[ "${1:-}" == "--s1-usb" ]]; then
   APP_NAME="Bambu Scan (S1 USB).app"
   APP_DIR="${BAMBUSCAN_USB_STAGE:?missing USB release staging directory}/$APP_NAME"
-  DMG_PATH="$ROOT/dist/BambuScan-S1-USB-0.1.2-usb.1-arm64.dmg"
+  DMG_PATH="${BAMBUSCAN_USB_DMG:-$ROOT/dist/BambuScan-S1-USB-0.1.2-usb.2-arm64.dmg}"
   ALLOW_PARTIAL=0
 fi
 
@@ -131,11 +131,48 @@ CHECKSUMS
   echo "    OK: $label passed clean-bundle, arm64 arch, and codesign checks"
 }
 
+audit_s1_payload() {
+  local payload="$1"
+  local wine="$payload/$APP_NAME/Contents/Resources/wine/lib/wine"
+  local mac_driver="$wine/x86_64-unix/winemac.so"
+  local source_dir="$payload/Wine-source/native/s1-zoom"
+  local f
+  [[ -L "$payload/Applications" && "$(readlink "$payload/Applications")" == /Applications ]] ||
+    fail "Incorrect Applications shortcut in $payload"
+  cmp "$ROOT/LICENSE" "$payload/LICENSE.txt"
+  cmp "$ROOT/packaging/S1-USB.txt" "$payload/Read Me.txt"
+  grep -Fq 'v0.1.2-usb.2' "$payload/Read Me.txt" || fail "Stale S1 release instructions"
+  cmp "$ROOT/wine-dlls/wineusb/build/x86_64-windows/wineusb.sys" "$wine/x86_64-windows/wineusb.sys"
+  [[ -f "$mac_driver" && ! -L "$mac_driver" && "$(lipo -archs "$mac_driver")" == x86_64 ]] ||
+    fail "Missing or incorrect architecture for $mac_driver"
+  codesign --verify --strict "$mac_driver" || fail "Invalid winemac.so signature"
+  [[ "$(codesign -dvv "$mac_driver" 2>&1)" == *"(adhoc,runtime)"* ]] ||
+    fail "Expected ad-hoc signature with hardened runtime on winemac.so"
+  LC_ALL=C grep -aq 'BAMBUSCAN_DISABLE_TRACKPAD_ZOOM' "$mac_driver" ||
+    fail "Missing S1 zoom override in winemac.so"
+
+  cmp "$ROOT/build/s1-zoom/wine-11.0/COPYING.LIB" "$payload/WINE-LICENSE.txt"
+  [[ -x "$source_dir/build.sh" ]] || fail "Missing executable Wine rebuild script"
+  for f in build.sh Makefile README.md s1_zoom.h wine-11.0.patch; do
+    cmp "$ROOT/native/s1-zoom/$f" "$source_dir/$f"
+  done
+  (
+    cd "$payload" &&
+      shasum -a 512 -c - <<'CHECKSUMS'
+a2c3db14f8cf0d19927466805c8f17c68ee7e93d1196d1162dd2279af497c21ec611a63f7a9de59953bbdfdb44c87d7bf55373c6533224a5d54e434c29428d1b  Wine-source/build/s1-zoom/wine-11.0.tar.xz
+24acb0c867ba75d5b79d3e083884d5bdc8cf888feabf61492cae618ff6aaa8b786b8f1fff461031ec1184254bc8867bd85b50f8c2ef42b605192c47bfd170507  WINE-LICENSE.txt
+CHECKSUMS
+  ) || fail "Wine 11.0 source or license checksum mismatch in $payload"
+}
+
 echo "==> [2/3] Auditing $APP_NAME"
 if [[ -d "$APP_DIR" ]]; then
   audit_app_bundle "$APP_DIR" "$APP_NAME"
 else
   fail "Missing bundle at $APP_DIR"
+fi
+if [[ "${1:-}" == "--s1-usb" ]]; then
+  audit_s1_payload "$BAMBUSCAN_USB_STAGE"
 fi
 
 echo "==> [3/3] Auditing mounted DMG ($DMG_PATH)"
@@ -155,10 +192,10 @@ hdiutil attach "$DMG_PATH" -nobrowse -readonly -mountpoint "$MNT_DIR" -quiet
 [[ -L "$MNT_DIR/Applications" ]] || fail "Mounted DMG missing /Applications symlink"
 audit_app_bundle "$MNT_DIR/$APP_NAME" "mounted DMG $APP_NAME"
 if [[ "${1:-}" == "--s1-usb" ]]; then
-  cmp "$ROOT/LICENSE" "$MNT_DIR/LICENSE.txt"
-  cmp "$ROOT/packaging/S1-USB.txt" "$MNT_DIR/Read Me.txt"
-  cmp "$ROOT/wine-dlls/wineusb/build/x86_64-windows/wineusb.sys" \
-      "$MNT_DIR/$APP_NAME/Contents/Resources/wine/lib/wine/x86_64-windows/wineusb.sys"
+  audit_s1_payload "$MNT_DIR"
+  diff -qr "$APP_DIR" "$MNT_DIR/$APP_NAME" || fail "Mounted app differs from signed staging bundle"
+  diff -qr "$BAMBUSCAN_USB_STAGE/Wine-source" "$MNT_DIR/Wine-source" ||
+    fail "Mounted Wine sources differ from staging"
 fi
 
 echo "AUDIT PASSED: checked repository paths, app bundle, and disk image."

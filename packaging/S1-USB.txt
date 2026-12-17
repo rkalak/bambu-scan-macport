@@ -1,7 +1,7 @@
-Bambu Scan (S1 USB)    •    0.1.2-usb.1
+Bambu Scan (S1 USB)    •    0.1.2-usb.2
 
 This unofficial Apple Silicon build changes the USB device-list lock in the
-Wine driver. It uses the MacPort v0.1.2 runtime. It is ad-hoc signed and has
+Wine driver and controls trackpad zoom in the Bambu Scan viewport. It uses the MacPort v0.1.2 runtime. It is ad-hoc signed and has
 not been notarized by Apple.
 
 Save your work and quit any other copy of Bambu Scan. Drag Bambu Scan
@@ -13,9 +13,18 @@ The two builds share settings, projects and the Wine prefix. Run one at a time.
 Launching the original MacPort build restores its USB driver. Launching this
 build restores the patched driver. Back up project folders before switching.
 
+Scroll with two fingers over the 3D view. Each stroke gives up to four
+zoom steps per direction. Lift your fingers and repeat for more range.
+If a scan has points but the view looks empty, click Best view (cube
+inside four corners) above the orientation cube at the lower left.
+
+Wine-source includes the original Wine 11.0 archive, the driver patch
+and rebuild instructions in native/s1-zoom/README.md. The Wine license
+is in WINE-LICENSE.txt.
+
 Release and source
-https://github.com/rkalak/bambu-scan-macport/releases/tag/v0.1.2-usb.1
-https://github.com/rkalak/bambu-scan-macport/tree/v0.1.2-usb.1
+https://github.com/rkalak/bambu-scan-macport/releases/tag/v0.1.2-usb.2
+https://github.com/rkalak/bambu-scan-macport/tree/v0.1.2-usb.2
 
 Original project and Windows application
 https://github.com/Zhujingxi/bambu-scan-macport/tree/v0.1.2
